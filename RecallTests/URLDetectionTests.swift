@@ -3,45 +3,60 @@ import XCTest
 
 final class URLDetectionTests: XCTestCase {
 
-    // MARK: - detectFirstURL accuracy
+    // MARK: - detectURL accuracy
+    //
+    // An item counts as a URL only when the whole trimmed content *is* a single
+    // link (e.g. a URL copied from the address bar). Text that merely contains a
+    // link — a sentence, a markdown block, a code snippet — is not a URL.
 
     func testDetectsPlainHTTPSURL() {
-        XCTAssertNotNil(detectFirstURL(in: "https://github.com/jtreanor/recall"))
+        XCTAssertNotNil(detectURL(in: "https://github.com/jtreanor/recall"))
     }
 
     func testDetectsHTTPURL() {
-        XCTAssertNotNil(detectFirstURL(in: "http://example.com"))
+        XCTAssertNotNil(detectURL(in: "http://example.com"))
     }
 
-    func testDetectsURLMidSentence() {
-        XCTAssertNotNil(detectFirstURL(in: "Check out https://apple.com for more info."))
+    func testDetectsURLWithSurroundingWhitespace() {
+        XCTAssertNotNil(detectURL(in: "  https://apple.com\n"))
     }
 
-    func testDetectsURLAtEndOfSentence() {
-        XCTAssertNotNil(detectFirstURL(in: "Visit https://swift.org."))
+    func testDoesNotDetectURLMidSentence() {
+        XCTAssertNil(detectURL(in: "Check out https://apple.com for more info."))
+    }
+
+    func testDoesNotDetectURLAtEndOfSentence() {
+        XCTAssertNil(detectURL(in: "Visit https://swift.org."))
     }
 
     func testDoesNotDetectPlainText() {
-        XCTAssertNil(detectFirstURL(in: "This is just plain text with no URL"))
+        XCTAssertNil(detectURL(in: "This is just plain text with no URL"))
     }
 
     func testDoesNotDetectCodeWithoutURL() {
-        XCTAssertNil(detectFirstURL(in: "func hello() -> String { return \"world\" }"))
+        XCTAssertNil(detectURL(in: "func hello() -> String { return \"world\" }"))
+    }
+
+    func testDoesNotDetectMarkdownBlockContainingURL() {
+        let markdown = """
+        # Release notes
+
+        See the [docs](https://example.com/docs) for details, and visit
+        https://example.com for the download.
+
+        - item one
+        - item two
+        """
+        XCTAssertNil(detectURL(in: markdown))
+    }
+
+    func testDoesNotDetectURLEmbeddedInToken() {
+        XCTAssertNil(detectURL(in: "source=https://apple.com&ref=x y"))
     }
 
     func testExtractsCorrectHost() {
-        let url = detectFirstURL(in: "https://github.com/jtreanor")
+        let url = detectURL(in: "https://github.com/jtreanor")
         XCTAssertEqual(url?.host, "github.com")
-    }
-
-    func testExtractsCorrectHostFromMidSentence() {
-        let url = detectFirstURL(in: "See https://swift.org/documentation for details")
-        XCTAssertEqual(url?.host, "swift.org")
-    }
-
-    func testReturnsFirstURLWhenMultiplePresent() {
-        let url = detectFirstURL(in: "Visit https://apple.com or https://google.com")
-        XCTAssertEqual(url?.host, "apple.com")
     }
 
     // MARK: - HistoryItem.detectedURL via HistoryStore
@@ -59,11 +74,10 @@ final class URLDetectionTests: XCTestCase {
         XCTAssertNil(item.detectedURL)
     }
 
-    func testInsertedURLMidSentenceHasDetectedURL() throws {
+    func testInsertedURLMidSentenceHasNoDetectedURL() throws {
         let store = makeStore()
         let item = try XCTUnwrap(store.insert(item: .text("Check https://swift.org for details", rtf: nil)))
-        XCTAssertNotNil(item.detectedURL)
-        XCTAssertEqual(item.detectedURL?.host, "swift.org")
+        XCTAssertNil(item.detectedURL)
     }
 
     func testFetchedURLItemPreservesDetectedURL() throws {
