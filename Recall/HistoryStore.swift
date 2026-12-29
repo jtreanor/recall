@@ -166,7 +166,7 @@ final class HistoryStore {
                            contentHash: hash, sourceBundleId: sourceBundleId,
                            createdAt: Date(timeIntervalSince1970: TimeInterval(now) / 1_000_000),
                            isSensitive: isSensitive, expiresAt: expiresDate,
-                           detectedURL: detectFirstURL(in: text))
+                           detectedURL: detectURL(in: text))
     }
 
     private func insertImage(png: Data, sourceBundleId: String?, isSensitive: Bool) throws -> HistoryItem? {
@@ -218,7 +218,7 @@ final class HistoryStore {
         let isSensitive = (r["is_sensitive"]?.int64Value ?? 0) != 0
         let expiresAt = r["expires_at"]?.int64Value.map { Date(timeIntervalSince1970: TimeInterval($0) / 1_000_000) }
         let text = r["text_content"]?.stringValue
-        let detectedURL = kind == .text ? text.flatMap { detectFirstURL(in: $0) } : nil
+        let detectedURL = kind == .text ? text.flatMap { detectURL(in: $0) } : nil
         let filePaths: [String]? = r["file_paths"]?.stringValue.flatMap {
             try? JSONDecoder().decode([String].self, from: Data($0.utf8))
         }

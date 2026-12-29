@@ -127,8 +127,17 @@ struct ClipboardItemCard: View {
     private static let cardHeight: CGFloat = 200
     private static let cornerRadius: CGFloat = 14
 
+    private var isTextSubtype: Bool {
+        item.kind == .text && item.detectedURL == nil && item.filePaths == nil
+    }
+
+    private var isMarkdownItem: Bool {
+        isTextSubtype && looksLikeMarkdown(item.text)
+    }
+
+    // Markdown takes precedence: a markdown block with fences also "looks like code".
     private var isCodeItem: Bool {
-        item.kind == .text && item.detectedURL == nil && item.filePaths == nil && looksLikeCode(item.text)
+        isTextSubtype && !isMarkdownItem && looksLikeCode(item.text)
     }
 
     private var typeLabel: String {
@@ -136,6 +145,7 @@ struct ClipboardItemCard: View {
         switch item.kind {
         case .text:
             if item.detectedURL != nil { return "URL" }
+            if isMarkdownItem { return "Markdown" }
             if isCodeItem { return "Code" }
             return item.rtfData != nil ? "Rich Text" : "Text"
         case .image: return "Image"
@@ -143,6 +153,11 @@ struct ClipboardItemCard: View {
             let count = item.filePaths?.count ?? 1
             return count == 1 ? "File" : "\(count) Files"
         }
+    }
+
+    // Small SF Symbol shown before the type label; nil for types that need no glyph.
+    private var typeGlyph: String? {
+        isMarkdownItem ? "text.alignleft" : nil
     }
 
     var body: some View {
@@ -272,6 +287,10 @@ struct ClipboardItemCard: View {
     private func cardHeader(foregroundIsDark: Bool) -> some View {
         HStack(alignment: .center, spacing: 0) {
             HStack(spacing: 5) {
+                if let glyph = typeGlyph {
+                    Image(systemName: glyph)
+                        .font(.system(size: 10, weight: .semibold))
+                }
                 Text(typeLabel)
                     .font(.system(size: 11, weight: .semibold))
                 Text(relativeTimestamp(item.createdAt))
@@ -449,16 +468,4 @@ struct ClipboardItemCard: View {
         }
     }
 
-    private func looksLikeCode(_ text: String?) -> Bool {
-        guard let text, text.count > 30 else { return false }
-        var score = 0
-        let keywords = ["func ", "var ", "let ", "const ", "def ", "class ", "import ",
-                        "struct ", "enum ", "#include", "return ", "->", "=>", ":=", "fn "]
-        for kw in keywords where text.contains(kw) { score += 1 }
-        if text.contains("{") && text.contains("}") { score += 1 }
-        let lines = text.components(separatedBy: "\n")
-        let indented = lines.dropFirst().filter { $0.hasPrefix("  ") || $0.hasPrefix("\t") }
-        if lines.count > 2 && indented.count >= 2 { score += 1 }
-        return score >= 2
-    }
 }

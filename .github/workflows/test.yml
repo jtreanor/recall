@@ -8,6 +8,10 @@ on:
 jobs:
   test:
     runs-on: macos-latest
+    # Backstop: a healthy run finishes in a few minutes. If the job is still
+    # going after 12 we'd rather fail fast with artifacts than burn a full
+    # 15-min hang that uploads no logs.
+    timeout-minutes: 12
 
     steps:
       - uses: actions/checkout@v6
@@ -17,4 +21,17 @@ jobs:
           xcodebuild test \
             -project Recall.xcodeproj \
             -scheme Recall \
-            -destination 'platform=macOS'
+            -destination 'platform=macOS' \
+            -resultBundlePath TestResults.xcresult \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 120
+
+      # On failure (including a per-test timeout) keep the result bundle so the
+      # hanging/failing test is identifiable after the fact.
+      - name: Upload test results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: TestResults
+          path: TestResults.xcresult
+          retention-days: 7
